@@ -1,0 +1,50 @@
+[project]
+name = "payments-service"
+version = "1.0.0"
+description = "Asynchronous payment processing service"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.139.0",
+    "uvicorn[standard]==0.51.0",
+    "pydantic==2.13.4",
+    "pydantic-settings==2.14.2",
+    "sqlalchemy==2.0.51",
+    "asyncpg==0.31.0",
+    "alembic==1.18.5",
+    "faststream[rabbit,cli]==0.7.2",
+    "httpx==0.28.1",
+    "tenacity==9.1.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.4",
+    "pytest-asyncio==0.25.2",
+    "aiosqlite==0.20.0",
+    "ruff==0.15.21",
+    "mypy==2.3.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "C4"]
+ignore = [
+    "E501",  # длина строки контролируется форматтером, а не линтером
+    "B008",  # Depends(...) в значении по умолчанию - стандартный паттерн FastAPI
+]
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/*.py" = ["N999"]  # имена файлов миграций задаёт alembic (0001_initial и т.п.)
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+disallow_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
