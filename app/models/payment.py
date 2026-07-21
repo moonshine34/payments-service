@@ -1,15 +1,15 @@
 """Модель платежа и связанные перечисления."""
 
-import uuid
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, Enum, Numeric, String, Uuid, func
+from sqlalchemy import JSON, DateTime, Enum, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.outbox import OutboxEvent
@@ -33,10 +33,9 @@ class PaymentStatus(StrEnum):
     FAILED = "failed"
 
 
-class Payment(Base):
+class Payment(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "payments"
 
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     idempotency_key: Mapped[str] = mapped_column(
         String(255), unique=True, index=True, nullable=False
     )
@@ -59,9 +58,6 @@ class Payment(Base):
     error_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     webhook_url: Mapped[str] = mapped_column(String(2048), nullable=False)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # проставляется после успешной отправки webhook, чтобы retry не слал его повторно

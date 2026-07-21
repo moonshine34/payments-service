@@ -10,19 +10,19 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Uuid, func
+from sqlalchemy import JSON, DateTime, ForeignKey, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.payment import Payment
 
 
-class OutboxEvent(Base):
+class OutboxEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "outbox_events"
 
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)
     aggregate_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -33,10 +33,6 @@ class OutboxEvent(Base):
     event_type: Mapped[str] = mapped_column(String(128), nullable=False)
     routing_key: Mapped[str] = mapped_column(String(255), nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
-
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
 
     # NULL, пока relay не опубликовал событие в брокер
     published_at: Mapped[datetime | None] = mapped_column(

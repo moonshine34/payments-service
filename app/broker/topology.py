@@ -144,6 +144,34 @@ async def declare_topology(broker: RabbitBroker) -> None:
         await _declare_and_bind(broker, queue, retry_exchange, retry_routing_key(level))
 
 
+async def _publish(
+    broker: RabbitBroker,
+    payload: dict[str, object],
+    exchange: RabbitExchange,
+    routing_key: str,
+    headers: HeadersType | None,
+) -> None:
+    """Публикует одно персистентное сообщение в заданный обменник.
+
+    Общая часть всех публикаций сервиса - отличаются они только обменником,
+    routing key и заголовками.
+
+    Args:
+        broker (RabbitBroker): подключённый к RabbitMQ экземпляр брокера.
+        payload (dict[str, object]): тело события о платеже.
+        exchange (RabbitExchange): обменник, в который публикуется сообщение.
+        routing_key (str): routing key публикации.
+        headers (HeadersType | None): заголовки AMQP-сообщения.
+    """
+    await broker.publish(
+        payload,
+        exchange=exchange,
+        routing_key=routing_key,
+        headers=headers,
+        persist=True,
+    )
+
+
 async def publish_new_event(
     broker: RabbitBroker, payload: dict[str, object], headers: HeadersType | None = None
 ) -> None:
@@ -159,13 +187,7 @@ async def publish_new_event(
         headers (HeadersType | None): заголовки AMQP-сообщения, обычно
             включают ``x-retry-count: 0``.
     """
-    await broker.publish(
-        payload,
-        exchange=payments_exchange,
-        routing_key=settings.payments_new_routing_key,
-        headers=headers,
-        persist=True,
-    )
+    await _publish(broker, payload, payments_exchange, settings.payments_new_routing_key, headers)
 
 
 async def publish_for_retry(
@@ -184,13 +206,7 @@ async def publish_for_retry(
         headers (HeadersType): заголовки AMQP-сообщения, включая
             обновлённый ``x-retry-count``.
     """
-    await broker.publish(
-        payload,
-        exchange=retry_exchange,
-        routing_key=retry_routing_key(level),
-        headers=headers,
-        persist=True,
-    )
+    await _publish(broker, payload, retry_exchange, retry_routing_key(level), headers)
 
 
 async def publish_to_dlq(
@@ -204,10 +220,4 @@ async def publish_to_dlq(
         headers (HeadersType): заголовки AMQP-сообщения с итоговым
             ``x-retry-count`` и текстом последней ошибки.
     """
-    await broker.publish(
-        payload,
-        exchange=dlx_exchange,
-        routing_key=settings.payments_new_routing_key,
-        headers=headers,
-        persist=True,
-    )
+    await _publish(broker, payload, dlx_exchange, settings.payments_new_routing_key, headers)
