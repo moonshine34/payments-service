@@ -17,6 +17,7 @@ from tenacity import (
 )
 
 from app.core.config import settings
+from app.core.ssrf import WebhookURLNotAllowedError, check_url_resolved
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +65,12 @@ async def send_webhook(url: str, payload: dict[str, object]) -> None:
         WebhookDeliveryError: если доставить уведомление не удалось даже
             после всех внутренних попыток ``_post_webhook``.
     """
+    try:
+        await check_url_resolved(url)
+    except WebhookURLNotAllowedError as exc:
+        logger.warning("Отклонён webhook на недопустимый адрес %s: %s", url, exc)
+        raise WebhookDeliveryError(f"Refusing to deliver webhook to {url}: {exc}") from exc
+
     async with httpx.AsyncClient() as client:
         try:
             await _post_webhook(client, url, payload)

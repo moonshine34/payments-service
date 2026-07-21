@@ -144,7 +144,8 @@ tests/                          pytest
 
 ```bash
 cp .env.example .env
-# при желании поменяйте API_KEY в .env
+# ОБЯЗАТЕЛЬНО задайте API_KEY в .env - сервис не стартует с пустым или
+# дефолтным ключом. Сгенерировать: openssl rand -hex 32
 
 docker compose up --build
 ```
@@ -161,14 +162,14 @@ curl http://localhost:8000/health
 
 ## Примеры запросов
 
-Все эндпоинты требуют заголовок `X-API-Key` (значение из `.env`, по
-умолчанию `change-me-super-secret`).
+Все эндпоинты требуют заголовок `X-API-Key` (значение из `.env`). Пустой
+или дефолтный ключ-заглушка отклоняется на старте, задайте свой.
 
 ### Создание платежа
 
 ```bash
 curl -i -X POST http://localhost:8000/api/v1/payments \
-  -H "X-API-Key: change-me-super-secret" \
+  -H "X-API-Key: $API_KEY" \
   -H "Idempotency-Key: order-123" \
   -H "Content-Type: application/json" \
   -d '{
@@ -197,7 +198,7 @@ curl -i -X POST http://localhost:8000/api/v1/payments \
 
 ```bash
 curl http://localhost:8000/api/v1/payments/3fa85f64-5717-4562-b3fc-2c963f66afa6 \
-  -H "X-API-Key: change-me-super-secret"
+  -H "X-API-Key: $API_KEY"
 ```
 
 ```json
@@ -221,7 +222,12 @@ curl http://localhost:8000/api/v1/payments/3fa85f64-5717-4562-b3fc-2c963f66afa6 
 Consumer работает в контейнере, поэтому `localhost` в `webhook_url` будет
 указывать на сам контейнер, а не на хост. Поднимите тестовый приёмник на
 хосте и используйте `http://host.docker.internal:<port>/webhook` (Docker
-Desktop, Windows/Mac):
+Desktop, Windows/Mac).
+
+Важно: по умолчанию включена SSRF-защита - `webhook_url` во внутреннюю
+сеть (localhost, приватные IP, `host.docker.internal`) отклоняется. Для
+локальной проверки webhook выставьте `WEBHOOK_ALLOW_PRIVATE_NETWORKS=true`
+в `.env` (только для разработки, не для прода):
 
 ```bash
 python scripts/mock_webhook_server.py 9000
@@ -237,7 +243,8 @@ python scripts/mock_webhook_server.py 9000
 | -------------- | ---------------------------------------- |
 | `DATABASE_URL` | строка подключения к Postgres            |
 | `RABBITMQ_URL` | строка подключения к RabbitMQ            |
-| `API_KEY`      | статический ключ для заголовка `X-API-Key` |
+| `API_KEY`      | **обязательный** статический ключ для `X-API-Key` (без дефолта) |
+| `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | разрешить `webhook_url` во внутреннюю сеть (по умолчанию `false`, только для локальной разработки) |
 
 Остальные параметры (задержки шлюза, тайминги retry, интервал опроса
 outbox) - в `app/core/config.py`, переопределяются переменными окружения
