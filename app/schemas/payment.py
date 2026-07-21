@@ -5,8 +5,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_serializer, field_validator
 
+from app.core.ssrf import check_url_static
 from app.models import Currency, PaymentStatus
 
 
@@ -21,6 +22,24 @@ class PaymentCreateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=1024)
     metadata: dict[str, Any] | None = None
     webhook_url: HttpUrl
+
+    @field_validator("webhook_url")
+    @classmethod
+    def _no_ssrf(cls, value: HttpUrl) -> HttpUrl:
+        """Отклоняет webhook_url, ведущий на заведомо внутренний адрес.
+
+        Args:
+            value (HttpUrl): разобранный pydantic'ом URL.
+
+        Returns:
+            HttpUrl: тот же URL, если он допустим.
+
+        Raises:
+            WebhookURLNotAllowedError: (подкласс ValueError, отдаётся
+                клиенту как 422) если адрес недопустим.
+        """
+        check_url_static(str(value))
+        return value
 
 
 class PaymentCreateResponse(BaseModel):

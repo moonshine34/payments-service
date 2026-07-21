@@ -2,14 +2,20 @@
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# известные значения-заглушки из .env.example / прежних дефолтов - запрещены,
+# чтобы сервис не поднялся с публично известным ключом
+_INSECURE_API_KEYS = frozenset({"", "change-me", "change-me-super-secret"})
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "payments-service"
-    api_key: str = "change-me"
+    # обязателен, дефолта нет: без явно заданного API_KEY сервис не стартует
+    api_key: str
 
     database_url: str = "postgresql+asyncpg://payments:payments@localhost:5432/payments"
     db_echo: bool = False
@@ -37,10 +43,37 @@ class Settings(BaseSettings):
     webhook_max_attempts: int = 3
     webhook_retry_base_delay_seconds: float = 1.0
 
+    # SSRF-защита: по умолчанию webhook_url не может вести во внутреннюю сеть.
+    # Включать только для локальной разработки (например, host.docker.internal).
+    webhook_allow_private_networks: bool = False
+
+    @field_validator("api_key")
+    @classmethod
+    def _reject_insecure_api_key(cls, value: str) -> str:
+        """Не даёт запуститься с пустым или общеизвестным ключом-заглушкой.
+
+        Args:
+            value (str): значение ``API_KEY`` из окружения.
+
+        Returns:
+            str: то же значение, если оно допустимо.
+
+        Raises:
+            ValueError: если ключ пустой или совпадает со значением-заглушкой.
+        """
+        if value.strip() in _INSECURE_API_KEYS:
+            raise ValueError(
+                "API_KEY must be set to a strong, non-default value "
+                "(generate one with `openssl rand -hex 32`)"
+            )
+        return value
+
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    # api_key и прочие поля подставляются pydantic-settings из окружения/.env,
+    # а не из вызова конструктора - mypy об этом не знает
+    return Settings()  # type: ignore[call-arg]
 
 
 settings: Settings = get_settings()
