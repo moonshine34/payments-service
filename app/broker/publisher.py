@@ -9,7 +9,6 @@ RabbitMQ просто задерживает доставку, а не теря�
 import asyncio
 import logging
 from contextlib import suppress
-from datetime import UTC, datetime
 
 from faststream.rabbit import RabbitBroker
 from sqlalchemy import select
@@ -17,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.broker.topology import publish_new_event
 from app.core.config import settings
+from app.core.utils import truncate_error, utcnow
 from app.db import async_session_factory
 from app.models import OutboxEvent
 
@@ -76,7 +76,7 @@ async def _relay_once(broker: RabbitBroker) -> int:
                 )
             except Exception as exc:  # noqa: BLE001 - брокер мог отвалиться, опрос продолжается
                 event.attempts += 1
-                event.last_error = str(exc)[:1024]
+                event.last_error = truncate_error(exc)
                 logger.warning(
                     "Failed to publish outbox event %s (attempt %d): %s",
                     event.id,
@@ -84,7 +84,7 @@ async def _relay_once(broker: RabbitBroker) -> int:
                     exc,
                 )
             else:
-                event.published_at = datetime.now(UTC)
+                event.published_at = utcnow()
 
         await session.commit()
         return len(events)

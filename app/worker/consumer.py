@@ -8,7 +8,6 @@
 
 import logging
 import uuid
-from datetime import UTC, datetime
 
 from aio_pika.abc import HeadersType
 from faststream import FastStream
@@ -27,6 +26,7 @@ from app.broker.topology import (
     publish_to_dlq,
 )
 from app.core.config import settings
+from app.core.utils import truncate_error, utcnow
 from app.db import async_session_factory
 from app.models import Payment, PaymentStatus
 from app.services.gateway import GatewayDeclinedError, process_payment
@@ -93,7 +93,7 @@ async def _run_gateway_and_persist(payment_id: uuid.UUID) -> Payment:
                 payment.error_message = str(exc)
             else:
                 payment.status = PaymentStatus.SUCCEEDED
-            payment.processed_at = datetime.now(UTC)
+            payment.processed_at = utcnow()
             await session.commit()
             await session.refresh(payment)
 
@@ -127,7 +127,7 @@ async def _notify_webhook(payment: Payment) -> None:
 
     async with async_session_factory() as session:
         await session.execute(
-            update(Payment).where(Payment.id == payment.id).values(notified_at=datetime.now(UTC))
+            update(Payment).where(Payment.id == payment.id).values(notified_at=utcnow())
         )
         await session.commit()
 
@@ -167,7 +167,7 @@ async def handle_payment_new(body: PaymentNewEvent, message: RabbitMessage) -> N
         next_attempt = retry_count + 1
         headers: HeadersType = {
             "x-retry-count": next_attempt,
-            "x-last-error": str(exc)[:1024],
+            "x-last-error": truncate_error(exc),
         }
 
         if next_attempt > max_retry_attempts:
